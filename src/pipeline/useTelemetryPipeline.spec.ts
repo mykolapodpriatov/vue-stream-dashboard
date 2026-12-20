@@ -150,6 +150,29 @@ describe('useTelemetryPipeline', () => {
     expect(pipeline.snapshot.value.rows[0]!.value).toBe(5);
   });
 
+  it('an empty drain keeps the same snapshot object', () => {
+    const { scheduler, pipeline } = setup();
+    const before = pipeline.snapshot.value;
+    scheduler.tick();
+    pipeline.flush();
+    expect(pipeline.snapshot.value).toBe(before);
+  });
+
+  it('a frame with no ticks and no drops keeps the snapshot object', () => {
+    const { scheduler, pipeline } = setup();
+    const before = pipeline.snapshot.value;
+    pipeline.ingest([frame(0, 99, 1)]);
+    scheduler.tick();
+    expect(pipeline.stats.value.unknownInstrument).toBe(1);
+    expect(pipeline.stats.value.dropped).toBe(0);
+    expect(pipeline.snapshot.value).toBe(before);
+
+    pipeline.ingest([frame(1, 0, 5)]);
+    scheduler.tick();
+    expect(pipeline.snapshot.value).not.toBe(before);
+    expect(pipeline.snapshot.value.rows[0]!.value).toBe(5);
+  });
+
   it('flush commits immediately', () => {
     const { pipeline } = setup();
     pipeline.ingest([frame(0, 0, 5)]);

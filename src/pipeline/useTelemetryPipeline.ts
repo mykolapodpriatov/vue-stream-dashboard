@@ -83,6 +83,8 @@ export function useTelemetryPipeline(
   const eventRate = createRateMeter();
   const commitRate = createRateMeter();
   let unknownInstrument = 0;
+  /** Drops already reflected in a published frame. */
+  let publishedDrops = 0;
 
   const snapshot = shallowRef<Snapshot>(state.snapshot(0, now()));
   const paused = ref(false);
@@ -91,7 +93,16 @@ export function useTelemetryPipeline(
     capacity,
     ...(options.scheduler ? { scheduler: options.scheduler } : {}),
     onFlush(batch, info) {
+      const unknownBefore = unknownInstrument;
       unknownInstrument += state.apply(batch);
+      const ticks = info.size - (unknownInstrument - unknownBefore);
+      const dropDelta = batcher.stats.dropped - publishedDrops;
+      publishedDrops = batcher.stats.dropped;
+      // No row changed and nothing fell off the ring: keep the same object.
+      if (ticks === 0 && dropDelta === 0) {
+        if (unknownInstrument !== unknownBefore) stats.value = collectStats(info.now);
+        return;
+      }
       eventRate.sample(info.now, info.size);
       commitRate.sample(info.now, 1);
       snapshot.value = state.snapshot(info.frame, info.now);
